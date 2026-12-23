@@ -23,6 +23,7 @@ package() {
   install -d "$pkgdir/usr/lib/$pkgname"
   cp -r smartlinux "$pkgdir/usr/lib/$pkgname/"
   find "$pkgdir/usr/lib/$pkgname" -name '__pycache__' -type d -prune -exec rm -rf {} +
+  chmod -R go-w "$pkgdir/usr/lib/$pkgname"
 
   # Root helper for the USB compatibility mode (run only through pkexec) + its polkit action
   install -Dm755 packaging/common/usb-mode-helper "$pkgdir/usr/lib/$pkgname/usb-mode-helper"

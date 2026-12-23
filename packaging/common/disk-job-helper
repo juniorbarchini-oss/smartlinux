@@ -21,7 +21,8 @@ def trusted(path):
     path = os.path.realpath(path)
     while True:
         info = os.stat(path)
-        if info.st_uid != 0 or info.st_mode & (stat.S_IWGRP | stat.S_IWOTH):
+        others = stat.S_IWOTH if info.st_gid == 0 else stat.S_IWGRP | stat.S_IWOTH
+        if info.st_uid != 0 or info.st_mode & others:
             return False
         if path == "/":
             return True

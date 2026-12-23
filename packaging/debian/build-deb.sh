@@ -118,5 +118,6 @@ chmod 755 "$PKG/DEBIAN/postrm"
 
 mkdir -p "$OUT"
 find "$PKG" -type d -exec chmod 755 {} +
+chmod -R go-w "$PKG"  # git archive makes files group-writable; the root helper refuses those
 dpkg-deb --root-owner-group --build "$PKG" "$OUT/smartlinux_${VERSION}_all.deb" >/dev/null
 echo "built: $OUT/smartlinux_${VERSION}_all.deb"

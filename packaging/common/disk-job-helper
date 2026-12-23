@@ -1,0 +1,67 @@
+#!/usr/bin/python3 -I
+"""SmartLinux disk job helper (runs as root through pkexec).
+
+    disk-job-helper JOB_FOLDER
+
+Starts the detached worker of one scan or rescue job. The folder must belong to the user who
+authorized it. The worker acts as that user and becomes root only to open the disk, read SMART and
+read the kernel log. It never writes to a disk.
+
+It loads only a root-owned copy of SmartLinux, never a source checkout.
+"""
+import os
+import stat
+import sys
+
+CODE_DIRS = ("/usr/lib/smartlinux", "/opt/smartlinux")
+
+
+def trusted(path):
+    """Owned by root and not writable by anyone else, from the file up to the root folder."""
+    path = os.path.realpath(path)
+    while True:
+        info = os.stat(path)
+        if info.st_uid != 0 or info.st_mode & (stat.S_IWGRP | stat.S_IWOTH):
+            return False
+        if path == "/":
+            return True
+        path = os.path.dirname(path)
+
+
+def code_dir(candidates=CODE_DIRS, check=trusted):
+    for folder in candidates:
+        worker = os.path.join(folder, "smartlinux", "engine", "worker.py")
+        if os.path.isfile(worker) and check(worker):
+            return folder
+    return None
+
+
+def caller_uid(environ=os.environ):
+    value = environ.get("PKEXEC_UID", "")
+    return int(value) if value.isdigit() else None
+
+
+def main(argv):
+    if len(argv) != 1 or not os.path.isabs(argv[0]) or not os.path.isdir(argv[0]):
+        print("usage: disk-job-helper JOB_FOLDER", file=sys.stderr)
+        return 2
+    owner = caller_uid()
+    if owner is None:
+        print("this helper is started by SmartLinux through pkexec", file=sys.stderr)
+        return 2
+    folder = code_dir()
+    if folder is None:
+        print("no trusted copy of SmartLinux is installed", file=sys.stderr)
+        return 3
+    sys.dont_write_bytecode = True
+    sys.path.insert(0, folder)
+    from smartlinux.engine import worker
+    try:
+        return worker.main([argv[0]], owner=owner)
+    except (OSError, ValueError, KeyError) as exc:
+        print(exc, file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main(sys.argv[1:]))

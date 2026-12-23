@@ -189,7 +189,7 @@ def test_old_history_lines_still_work(tmp_path, monkeypatch):
     path = tmp_path / "history.jsonl"
     monkeypatch.setattr(hm, "HISTORY_DIR", str(tmp_path))
     monkeypatch.setattr(hm, "HISTORY_FILE", str(path))
-    old = {"timestamp": (NOW - timedelta(days=3)).isoformat(timespec="seconds"), "serial": "S402XFAKE03",
+    old = {"timestamp": (datetime.now() - timedelta(days=3)).isoformat(timespec="seconds"), "serial": "S402XFAKE03",
            "model": "SEAGATE ST1200MM0088", "device_path": "/dev/bus/0", "health_status": "healthy",
            "temperature_c": 31, "power_on_hours": 25700, "reallocated_sector_ct": None, "pending_sector": None,
            "reallocated_event_count": None, "nvme_wear_pct": None}

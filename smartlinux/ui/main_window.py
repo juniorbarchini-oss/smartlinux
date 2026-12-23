@@ -41,6 +41,7 @@ from .controller_export_dialog import ControllerExportDialog
 from .setup_dialog import SetupDependenciesDialog
 from .compat_dialog import CompatModeDialog
 from .diagnostic_dialog import DiagnosticBundleDialog
+from .job_dialogs import JobsWindow, StartJobDialog
 
 
 class TaskWorker(QThread):
@@ -124,6 +125,7 @@ class MainWindow(QMainWindow):
         self._load_saved_servers()
         self._refresh_local_host()
         self._start_hotplug_watcher()
+        self.jobs_window.follow()  # only reads the job folders, never a disk
         QTimer.singleShot(1500, self._startup_update_check)
 
     def _setup_ui(self):
@@ -207,6 +209,7 @@ class MainWindow(QMainWindow):
         self.detail_panel.export_requested.connect(self._open_export_dialog)
         self.detail_panel.eject_requested.connect(self._eject_local_disk)
         self.detail_panel.self_test_requested.connect(self._run_self_test)
+        self.detail_panel.disk_job_requested.connect(self._on_disk_job_requested)
         self.detail_panel.compat_mode_requested.connect(self._on_compat_mode_requested)
         self.detail_panel.back_to_controller_requested.connect(self._on_back_to_controller)
         self.detail_stack.addWidget(self.detail_panel)
@@ -240,6 +243,14 @@ class MainWindow(QMainWindow):
         self.status_bar = QStatusBar()
         self.setStatusBar(self.status_bar)
         self.status_bar.showMessage("Ready. On-demand mode active (drives are not scanned until requested).")
+
+        self.jobs_btn = QPushButton("Disk Jobs")
+        self.jobs_btn.setFlat(True)
+        self.jobs_btn.setCursor(Qt.PointingHandCursor)
+        self.jobs_btn.clicked.connect(lambda: self.jobs_window.show_job())
+        self.status_bar.addPermanentWidget(self.jobs_btn)
+        self.jobs_window = JobsWindow(self._run_background, self)
+        self.jobs_window.jobs_changed.connect(self._on_jobs_changed)
 
         self.updates_btn = QPushButton(f"v{__version__}  ·  Updates ▾")
         self.updates_btn.setFlat(True)
@@ -1000,6 +1011,19 @@ class MainWindow(QMainWindow):
         self.status_bar.showMessage(f"Failed to read disk: {error_msg}")
         QMessageBox.warning(self, "Read Error", f"Unable to read device telemetry:\n\n{error_msg}")
 
+    # ---------------- SURFACE SCAN AND RESCUE (detached jobs) ----------------
+
+    def _run_background(self, fn, on_result, on_error, *args):
+        self._start_worker(fn, on_result, on_error, *args)
+
+    def _on_jobs_changed(self, active: int):
+        self.jobs_btn.setText(f"Disk Jobs  ·  {active} active" if active else "Disk Jobs")
+
+    def _on_disk_job_requested(self, disk: DiskInfo, kind: str):
+        dialog = StartJobDialog(kind, disk, self._run_background, self)
+        if dialog.exec() == StartJobDialog.Accepted and dialog.job:
+            self.jobs_window.show_job(dialog.job.job_id)
+
     # ---------------- USB COMPATIBILITY MODE (UAS -> Bulk-Only, explicit consent) ----------------
 
     def _on_compat_mode_requested(self, disk: DiskInfo):
@@ -1181,6 +1205,7 @@ class MainWindow(QMainWindow):
             if reply != QMessageBox.Yes:
                 event.ignore()
                 return
+        self.jobs_window.stop_following()  # the jobs themselves keep running
         if self._hotplug_watcher:
             try:
                 self._hotplug_watcher.stop()

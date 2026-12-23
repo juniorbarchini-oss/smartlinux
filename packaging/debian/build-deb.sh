@@ -39,6 +39,13 @@ git -C "$ROOT" show HEAD:packaging/common/org.smartlinux.usbmode.policy \
     > "$PKG/usr/share/polkit-1/actions/org.smartlinux.usbmode.policy"
 chmod 644 "$PKG/usr/share/polkit-1/actions/org.smartlinux.usbmode.policy"
 
+# Root helper for surface scans and rescues (run only through pkexec) + its polkit action
+git -C "$ROOT" show HEAD:packaging/common/disk-job-helper > "$LIB/disk-job-helper"
+chmod 755 "$LIB/disk-job-helper"
+git -C "$ROOT" show HEAD:packaging/common/org.smartlinux.diskjob.policy \
+    > "$PKG/usr/share/polkit-1/actions/org.smartlinux.diskjob.policy"
+chmod 644 "$PKG/usr/share/polkit-1/actions/org.smartlinux.diskjob.policy"
+
 cat > "$PKG/usr/bin/smartlinux" <<'LAUNCHER'
 #!/bin/sh
 PYTHONPATH=/usr/lib/smartlinux${PYTHONPATH:+:$PYTHONPATH} exec python3 -m smartlinux.main "$@"
@@ -86,7 +93,7 @@ Architecture: all
 Installed-Size: $INSTALLED_KB
 Depends: python3 (>= 3.10), python3-pyside6.qtcore, python3-pyside6.qtgui, python3-pyside6.qtwidgets, python3-paramiko, python3-keyring, smartmontools
 Recommends: pkexec | policykit-1, udisks2, lsof
-Suggests: putty-tools
+Suggests: putty-tools, gddrescue
 Maintainer: juniorbarchini-oss <juniorbarchini-oss@users.noreply.github.com>
 Homepage: https://github.com/juniorbarchini-oss/smartlinux
 Description: S.M.A.R.T. disk health diagnostics for local and remote drives

@@ -116,7 +116,7 @@ def test_every_ending_is_named(app, tmp_path, status, text, resumable):
 
 
 def test_running_job_can_be_stopped_only_after_confirming(app, tmp_path, monkeypatch):
-    make_job(tmp_path, "running", scan=scan_data(), temperature=41)
+    make_job(tmp_path, "running", scan=scan_data(), temperature_c=41)
     monkeypatch.setattr(control.worker, "is_running", lambda job: True)
     stopped, counts, answer = [], [], [QMessageBox.No]
     monkeypatch.setattr(control, "cancel", stopped.append)

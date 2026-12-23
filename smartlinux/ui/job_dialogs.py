@@ -347,7 +347,7 @@ class JobsWindow(QDialog):
                                f" ({report.human(disk.size_bytes)}), serial {disk.serial or 'unknown'}")
         text, color = STATUS_TEXT.get(data["status"], (data["status"], RED))
         message = f": {data['message']}" if data.get("message") else ""
-        temperature = f"  ·  {data['temperature']} °C" if data.get("temperature") is not None else ""
+        temperature = f"  ·  {data['temperature_c']} °C" if data.get("temperature_c") is not None else ""
         self.status_lbl.setText(f"{text}{message}{temperature}")
         self.status_lbl.setStyleSheet(f"font-size: 14px; background: transparent; color: {color};")
         self.bar.setValue(int((data["percent"] or 0) * 10))

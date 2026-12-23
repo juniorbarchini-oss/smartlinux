@@ -38,6 +38,9 @@ Designed with an **on-demand philosophy**, SmartLinux avoids unnecessary drive s
   Persists health snapshots on every manual scan into a lightweight, non-database JSON Lines file (`~/.local/share/smartlinux/history.jsonl`). An interactive **Historial** tab computes delta comparisons against previous scans, instantly flagging worsening sectors or error counts in red.
 * **🩺 Native Drive Self-Test (Short & Long):**  
   Trigger internal drive self-tests (`smartctl -t short` or `-t long`) directly from the diagnostic panel for both local and remote SSH drives, with asynchronous background polling and human-readable completion timing ("X hours/days ago").
+* **🔬 Surface Scan & Rescue to Image:**
+  Reads a whole local disk and draws a map of its good, slow and unreadable areas, or copies everything readable to an image with GNU `ddrescue`. Jobs keep running after SmartLinux is closed, can be stopped and resumed (also after a power cut), pause when the disk gets hot and end with a verdict and a results folder. The examined disk is never written. Needs an installed copy (package or `install.sh`), `pkexec`, and `ddrescue` / `gddrescue` for rescues.
+
 * **🛡️ Hardened SSH Security & System Keyring:**  
   Replaces permissive auto-add policies with strict `known_hosts` cryptographic verification, protecting Homelab hosts from Man-in-the-Middle (MITM) attacks with interactive fingerprint approval modals. SSH passwords are saved securely in the system keyring (`gnome-keyring` / SecretService) with defensive `0600` / `0700` file permissions.
 * **🤖 Standalone Ansible & ntfy Monitor:**  
@@ -432,6 +435,7 @@ smartlinux/
 │   │   ├── usb_compat.py       # UAS adapters hiding SMART: detection, guards, compatibility-mode flow
 │   │   ├── exporter.py         # Multi-format report exporter (.md, .pdf, .doc, .xls)
 │   │   └── config_manager.py   # Secure server persistence with system keyring integration
+│   ├── engine/                 # Disk engine: scan, rescue, verdict, detached worker (copied from smartlinux-tui)
 │   ├── ui/
 │   │   ├── theme.py            # Dark theme stylesheet (QSS)
 │   │   ├── main_window.py      # Main window & background worker orchestration
@@ -441,6 +445,7 @@ smartlinux/
 │   │   ├── controller_view.py  # RAID controller view: Scan controller, volumes, unified disk table
 │   │   ├── serial_scan.py      # One-at-a-time scan worker (progress, cancel)
 │   │   ├── diagnostic_dialog.py # Export diagnostic bundle: command list, sanitized preview, Save as
+│   │   ├── job_dialogs.py      # Surface scan and rescue: start dialog and jobs window
 │   │   ├── history_tab.py      # Historical SMART attribute delta and degradation viewer
 │   │   ├── server_dialog.py    # Remote SSH server configuration & host key approval modal
 │   │   ├── export_dialog.py    # Multi-disk and multi-format export dialog
@@ -467,7 +472,7 @@ smartlinux/
 │   └── test_usb_mode_helper.py     # Root helper: argument checks, quirks editing, idempotence
 ├── smartlinux.sh               # One-click launcher script
 ├── install.sh                  # System desktop & icon installer
-├── packaging/common/           # usb-mode-helper (root, via pkexec) + org.smartlinux.usbmode.policy
+├── packaging/common/           # Root helpers (usb-mode, disk-job; via pkexec) and their polkit policies
 ├── build_portable.sh           # Standalone binary compiler (PyInstaller)
 ├── smartlinux.desktop          # Linux desktop entry specification
 ├── requirements.txt            # Python dependencies (PySide6, paramiko, keyring)

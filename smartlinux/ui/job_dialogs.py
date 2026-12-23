@@ -92,6 +92,7 @@ class StartJobDialog(QDialog):
         self.kind, self.disk, self._run, self._jobs_dir = kind, disk, run, jobs_dir
         self.job: Optional[Job] = None
         self._busy = False
+        self._identity = None  # the disk the system sees here, which is the one that will be read
         rescue = kind == "rescue"
         self.setWindowTitle("Rescue to Image" if rescue else "Surface Scan")
         self.setMinimumWidth(620)
@@ -156,6 +157,18 @@ class StartJobDialog(QDialog):
         if reason:
             self._show_error(reason)
             self.start_btn.setEnabled(False)
+        else:
+            self._set_busy(True)
+            self._run(control.look, self._looked, self._look_failed, disk.device_path, disk.size_bytes)
+
+    def _looked(self, identity):
+        self._identity = identity
+        self._set_busy(False)
+
+    def _look_failed(self, error: str):
+        self._set_busy(False)
+        self.start_btn.setEnabled(False)
+        self._show_error(error)
 
     def options(self) -> dict:
         if self.kind == "rescue":
@@ -187,7 +200,7 @@ class StartJobDialog(QDialog):
         self._show_error("")
         self._set_busy(True)
         self._run(control.start, self._started, self._failed, self.kind, self.disk.device_path, options,
-                  self._jobs_dir)
+                  self._jobs_dir, self._identity)
 
     def _started(self, job: Job):
         self.job = job
@@ -215,7 +228,7 @@ class JobsWindow(QDialog):
         self._run, self._jobs_dir = run, jobs_dir
         self._jobs: dict = {}
         self._current: Optional[str] = None
-        self._loading = self._busy = False
+        self._loading = self._again = self._busy = False
         self.setWindowTitle("Disk Jobs")
         self.resize(980, 680)
         layout = QVBoxLayout(self)
@@ -292,12 +305,13 @@ class JobsWindow(QDialog):
 
     def refresh(self):
         if self._loading:
+            self._again = True  # what is being read may be older than this request
             return
         self._loading = True
         self._run(load_statuses, self._loaded, self._load_failed, self._jobs_dir)
 
     def _load_failed(self, error: str):
-        self._loading = False
+        self._loading = self._again = False
         self.status_lbl.setText(f"Could not read the jobs: {error}")
 
     def _loaded(self, found: List[tuple]):
@@ -306,7 +320,10 @@ class JobsWindow(QDialog):
         active = sum(data["status"] in ACTIVE for _, data in found)
         self._timer.setInterval(2000 if active or self.isVisible() else 15000)
         self.jobs_changed.emit(active)
-        if self._current not in self._jobs:
+        if self._again:
+            self._again = False
+            self.refresh()
+        elif self._current not in self._jobs:
             self._current = next(iter(self._jobs), None)
         self._render()
 

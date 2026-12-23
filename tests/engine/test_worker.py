@@ -433,3 +433,9 @@ def test_a_folder_of_somebody_else_is_refused(tmp_path):
     with pytest.raises(PermissionError):
         worker.System(str(tmp_path), owner=os.getuid() + 1)
     assert worker.System(str(tmp_path), owner=os.getuid()).uid == os.getuid()
+
+
+def test_a_job_file_cannot_make_root_open_another_path(tmp_path):
+    job = jobs.create_job("scan", "/etc/hostname", jobs.DiskIdentity(1, "S", "M"), {}, str(tmp_path))
+    system = SimpleNamespace(clock=lambda: 0, now=lambda: 0, lock_disk=lambda *a, **k: pytest.fail("opened"))
+    assert worker.Worker(job, system).run() == "refused"

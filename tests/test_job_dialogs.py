@@ -33,6 +33,14 @@ def now(fn, on_result, on_error, *args):
         on_result(result)
 
 
+SEEN = jobs.DiskIdentity(4_000_000, "SER1", "ACME 4000")
+
+
+@pytest.fixture(autouse=True)
+def seen(monkeypatch):
+    monkeypatch.setattr(control, "look", lambda device, size=0: SEEN)
+
+
 def disk(**kwargs):
     return DiskInfo(**{"name": "sdz", "device_path": "/dev/sdz", "model": "ACME 4000", "serial": "SER1", **kwargs})
 
@@ -58,6 +66,8 @@ def test_scan_starts_once_with_the_chosen_options(app, monkeypatch):
     calls, pending = [], []
     monkeypatch.setattr(control, "start", lambda *a: calls.append(a) or "job")
     dialog = jd.StartJobDialog("scan", disk(), lambda *a: pending.append(a))
+    assert not dialog.start_btn.isEnabled()  # until the system says which disk this is
+    now(*pending.pop())
     dialog.max_errors_spin.setValue(7)
     dialog.start_btn.click()
     dialog.start_btn.click()
@@ -65,7 +75,7 @@ def test_scan_starts_once_with_the_chosen_options(app, monkeypatch):
     dialog.reject()  # the password prompt is open
     assert len(pending) == 1 and dialog.result() != QDialog.Accepted
     now(*pending[0])
-    assert calls == [("scan", "/dev/sdz", {"max_errors": 7, "force": False}, None)]
+    assert calls == [("scan", "/dev/sdz", {"max_errors": 7, "force": False}, None, SEEN)]
     assert dialog.job == "job" and dialog.result() == QDialog.Accepted
 
 
@@ -93,6 +103,14 @@ def test_a_copy_without_the_helper_explains_itself(app, monkeypatch):
     monkeypatch.setattr(elevate, "unavailable_reason", lambda: "not installed")
     dialog = jd.StartJobDialog("scan", disk(), now)
     assert not dialog.start_btn.isEnabled() and dialog.error_lbl.text() == "not installed"
+
+
+def test_another_disk_in_the_same_place_is_refused(app, monkeypatch):
+    def changed(*_):
+        raise control.ControlError("/dev/sdz is now another disk")
+    monkeypatch.setattr(control, "look", changed)
+    dialog = jd.StartJobDialog("scan", disk(), now)
+    assert not dialog.start_btn.isEnabled() and "another disk" in dialog.error_lbl.text()
 
 
 # ---------------------------------------------------------------- jobs
@@ -170,6 +188,20 @@ def test_selection_survives_a_refresh(app, tmp_path):
     assert win._current == first.job_id
 
 
+def test_new_job_is_shown_even_if_an_older_reading_arrives_late(app, tmp_path):
+    make_job(tmp_path, "completed")
+    pending = []
+    win = jd.JobsWindow(lambda *a: pending.append(a), None, str(tmp_path))
+    win.refresh()
+    late = jd.load_statuses(str(tmp_path))
+    new = make_job(tmp_path, "running")
+    win._current = new.job_id
+    win.refresh()
+    pending.pop(0)[1](late)
+    now(*pending.pop(0))
+    assert win._current == new.job_id and "Interrupted" in win.status_lbl.text()
+
+
 def test_empty_list_says_what_to_do(app, tmp_path):
     win = window(tmp_path / "none")
     assert "No jobs yet" in win.title_lbl.text() and not win.stop_btn.isVisibleTo(win)
@@ -201,6 +233,10 @@ def test_helper_refuses_user_writable_code(job_helper, tmp_path):
     assert not job_helper.trusted(str(code / "worker.py"))
     assert job_helper.code_dir((str(tmp_path),)) is None
     assert job_helper.trusted("/usr/bin/env")
+    (tmp_path / "root").mkdir()
+    (tmp_path / "root" / "core").symlink_to(code)  # a trusted entry point is not enough
+    assert not job_helper.trusted_tree(str(tmp_path / "root"))
+    assert job_helper.trusted_tree(os.path.dirname(os.path.realpath("/usr/bin/env")) + "/../share/zoneinfo/Etc")
 
 
 def test_helper_needs_pkexec_and_one_folder(job_helper, tmp_path, monkeypatch):

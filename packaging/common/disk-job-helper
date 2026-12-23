@@ -28,10 +28,23 @@ def trusted(path):
         path = os.path.dirname(path)
 
 
-def code_dir(candidates=CODE_DIRS, check=trusted):
+def trusted_tree(folder):
+    """Root imports from the whole package, so every file in it counts, symlinks resolved."""
+    for parent, folders, files in os.walk(folder, onerror=_raise):
+        for name in folders + files:
+            if not trusted(os.path.join(parent, name)):
+                return False
+    return trusted(folder)
+
+
+def _raise(error):
+    raise error
+
+
+def code_dir(candidates=CODE_DIRS, check=trusted_tree):
     for folder in candidates:
-        worker = os.path.join(folder, "smartlinux", "engine", "worker.py")
-        if os.path.isfile(worker) and check(worker):
+        package = os.path.join(folder, "smartlinux")
+        if os.path.isfile(os.path.join(package, "engine", "worker.py")) and check(package):
             return folder
     return None
 

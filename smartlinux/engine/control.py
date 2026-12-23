@@ -7,6 +7,8 @@ caller runs `sudo -v` in the terminal before `start` or `resume`.
 
 from __future__ import annotations
 
+import contextlib
+import fcntl
 import os
 import shutil
 import subprocess
@@ -26,13 +28,19 @@ class ControlError(RuntimeError):
 def job_status(job: Job) -> dict:
     """Progress plus the real status: a job whose worker died says "interrupted"."""
     data = read_json(job.path(worker.PROGRESS)) or {"status": "starting"}
+    try:
+        percent = report.percent(data)
+        report.details(data)
+    except (KeyError, TypeError, ValueError, AttributeError):  # one damaged file must not hide the other jobs
+        percent = None
+        data = {"status": "error", "message": f"{worker.PROGRESS} is damaged"}
     if data.get("status") not in FINAL and not worker.is_running(job):
         data["status"] = "interrupted"
     result = read_json(job.path(worker.RESULT))
-    if result and result.get("status") != data["status"]:
+    if result and (result.get("status") != data["status"] or not isinstance(result.get("reasons", []), list)):
         result = None  # left by an earlier attempt
     return {"id": job.job_id, "kind": job.kind, "device": job.device_path, "serial": job.identity.serial,
-            "model": job.identity.model, "folder": job.folder, "percent": report.percent(data), **data,
+            "model": job.identity.model, "folder": job.folder, "percent": percent, **data,
             "verdict": (result or {}).get("verdict"), "reasons": (result or {}).get("reasons", [])}
 
 
@@ -84,6 +92,22 @@ def locate(job: Job) -> str:
     return found[0]
 
 
+def look(device: str, size_bytes: int = 0) -> DiskIdentity:
+    """The disk the system sees at `device` now, for a screen that is about to offer a job on it.
+
+    `size_bytes` is what the list showed. Serials are not compared: many USB bridges report their own."""
+    if not guards.DEVICE_RE.match(device):
+        raise ControlError(f"{device} is not a whole physical disk (use /dev/sdX or /dev/nvmeXnY)")
+    try:
+        found = _identity(device)
+    except guards.DiskError as exc:
+        raise ControlError(str(exc)) from exc
+    if size_bytes and abs(found.size_bytes - size_bytes) > size_bytes // 100:
+        raise ControlError(f"{device} is now another disk ({found.model}, {report.human(found.size_bytes)}): "
+                           "list the disks again")
+    return found
+
+
 def check_new(kind: str, device: str, options: dict, jobs_dir: Optional[str] = None) -> DiskIdentity:
     """Everything that can be checked without root. Raises ControlError with every reason."""
     if not guards.DEVICE_RE.match(device):
@@ -109,9 +133,12 @@ def check_new(kind: str, device: str, options: dict, jobs_dir: Optional[str] = N
     return DiskIdentity(layout.size_bytes, layout.serial, layout.model)
 
 
-def start(kind: str, device: str, options: dict, jobs_dir: Optional[str] = None) -> Job:
-    """Check again, create the job folder and launch its worker."""
+def start(kind: str, device: str, options: dict, jobs_dir: Optional[str] = None,
+          expected: Optional[DiskIdentity] = None) -> Job:
+    """Check again, create the job folder and launch its worker. `expected`: the disk the user was shown."""
     identity = check_new(kind, device, options, jobs_dir)
+    if expected is not None and identity != expected:
+        raise ControlError(f"{device} is now another disk ({identity.model}): list the disks again")
     job = create_job(kind, device, identity, options, jobs_dir)
     try:
         launch(job)
@@ -151,7 +178,33 @@ def check_resume(job: Job, max_errors: Optional[int] = None) -> str:
     return device
 
 
+@contextlib.contextmanager
+def _launching(job: Job):
+    """Only one program at a time may resume a job: the TUI, SmartLinux and the command line share them."""
+    with open(job.path("launch.lock"), "ab") as fh:
+        try:
+            fcntl.flock(fh, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError as exc:
+            raise ControlError("the job is already being resumed") from exc
+        yield
+
+
 def resume(job: Job, max_errors: Optional[int] = None) -> Job:
+    with _launching(job):
+        before = (job.device_path, dict(job.options))
+        data, progress = read_json(job.path("job.json")), read_json(job.path(worker.PROGRESS))
+        try:
+            return _resume(job, max_errors)
+        except ControlError:
+            job.device_path, job.options = before
+            if not worker.is_running(job):  # nothing started (a dismissed password, for example): undo
+                write_json(job.path("job.json"), data)
+                if progress:
+                    write_json(job.path(worker.PROGRESS), progress)
+            raise
+
+
+def _resume(job: Job, max_errors: Optional[int]) -> Job:
     job.device_path = check_resume(job, max_errors)
     if max_errors is not None:
         job.options["max_errors"] = max_errors

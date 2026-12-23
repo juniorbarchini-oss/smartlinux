@@ -263,6 +263,8 @@ class Worker:
         return status
 
     def _run(self) -> tuple:
+        if not guards.DEVICE_RE.match(self.device):  # job.json belongs to the user; this opens paths as root
+            raise Refused(f"{self.device} is not a whole physical disk")
         self.disk_fd = self.sys.lock_disk(self.device, exclusive=self.job.kind == "rescue")
         found, resuming = self.sys.identify(self.device), bool(self.data)
         if found != self.job.identity or (resuming and not found.matches(self.job.identity)):

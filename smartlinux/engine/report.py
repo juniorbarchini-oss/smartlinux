@@ -86,7 +86,7 @@ def damaged_files(found: dict) -> str:
         out.append(f"  Files examined: {volume['files']}; damaged: {sum(not d['folder'] for d in damaged)}")
         out += [f"  {human(d['lost'])} lost of {human(d['size'])}  {d['path']}" if not d["folder"] else
                 f"  Damaged folder, some of its files may be missing here: {d['path']}" for d in damaged]
-        rest = volume["missing"] - sum(d["lost"] for d in damaged)
+        rest = volume["missing"] - volume.get("explained", 0)
         if rest > 0:
             out.append(f"  {human(rest)} outside these files: free space, or structures of the file system")
         if not volume.get("folders_checked", True):

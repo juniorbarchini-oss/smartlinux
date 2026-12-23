@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC
+ "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
+<policyconfig>
+  <vendor>SmartLinux</vendor>
+  <vendor_url>https://github.com/juniorbarchini-oss/smartlinux</vendor_url>
+
+  <action id="org.smartlinux.diskjob">
+    <description>Read a whole disk to test its surface or to rescue its data</description>
+    <message>SmartLinux needs administrator permission to read a whole disk. Nothing is written to it.</message>
+    <icon_name>smartlinux</icon_name>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>auth_admin_keep</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/smartlinux/disk-job-helper</annotate>
+  </action>
+</policyconfig>

@@ -9,7 +9,8 @@ url="https://github.com/juniorbarchini-oss/smartlinux"
 license=('MIT')
 depends=('python' 'pyside6' 'python-paramiko' 'python-keyring' 'smartmontools')
 optdepends=('putty: SSH to very old devices that only offer ssh-dss host keys'
-            'polkit: USB compatibility mode (read SMART through adapters that hide it in UAS mode)'
+            'polkit: surface scan, rescue and the USB compatibility mode'
+            'ddrescue: copy a failing disk to an image'
             'udisks2: unmount/remount volumes for the USB compatibility mode'
             'lsof: show which programs keep a USB volume busy')
 source=("$pkgname-$_tag.tar.gz::$url/archive/refs/tags/v$_tag.tar.gz")
@@ -22,11 +23,17 @@ package() {
   install -d "$pkgdir/usr/lib/$pkgname"
   cp -r smartlinux "$pkgdir/usr/lib/$pkgname/"
   find "$pkgdir/usr/lib/$pkgname" -name '__pycache__' -type d -prune -exec rm -rf {} +
+  chmod -R go-w "$pkgdir/usr/lib/$pkgname"
 
   # Root helper for the USB compatibility mode (run only through pkexec) + its polkit action
   install -Dm755 packaging/common/usb-mode-helper "$pkgdir/usr/lib/$pkgname/usb-mode-helper"
   install -Dm644 packaging/common/org.smartlinux.usbmode.policy \
     "$pkgdir/usr/share/polkit-1/actions/org.smartlinux.usbmode.policy"
+
+  # Root helper for surface scans and rescues (run only through pkexec) + its polkit action
+  install -Dm755 packaging/common/disk-job-helper "$pkgdir/usr/lib/$pkgname/disk-job-helper"
+  install -Dm644 packaging/common/org.smartlinux.diskjob.policy \
+    "$pkgdir/usr/share/polkit-1/actions/org.smartlinux.diskjob.policy"
 
   # Launcher
   install -d "$pkgdir/usr/bin"

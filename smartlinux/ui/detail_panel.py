@@ -11,6 +11,7 @@ from ..core.models import DiskInfo, HealthStatus
 from ..core.raid import VIRTUAL_SUMMARY
 from ..core.controller import is_controller_disk
 from .history_tab import HistoryTab
+from .job_dialogs import unsupported_reason
 from .scan_state import SCAN_NOW_TEXT, scan_action_text, format_last_scanned
 
 
@@ -62,6 +63,7 @@ class DetailPanel(QWidget):
     export_requested = Signal(object)       # Emits current DiskInfo
     eject_requested = Signal(str)           # Emits device_path for local USB drive
     self_test_requested = Signal(object, str)  # Emits (DiskInfo, test_type: "short"|"long")
+    disk_job_requested = Signal(object, str)   # (DiskInfo, 'scan' | 'rescue')
     compat_mode_requested = Signal(object)  # Emits DiskInfo whose USB adapter hides SMART (UAS)
     back_to_controller_requested = Signal(object)  # Emits DiskInfo: open its RAID controller view
 
@@ -265,6 +267,14 @@ class DetailPanel(QWidget):
         self.self_test_btn.setMenu(self._self_test_menu)
         action_layout.addWidget(self.self_test_btn)
 
+        self.surface_btn = QPushButton("🔬 Surface ▾")
+        self.surface_btn.setEnabled(False)
+        surface_menu = QMenu(self.surface_btn)
+        surface_menu.addAction("Surface Scan… (read-only)", lambda: self._on_disk_job_clicked("scan"))
+        surface_menu.addAction("Rescue to Image…", lambda: self._on_disk_job_clicked("rescue"))
+        self.surface_btn.setMenu(surface_menu)
+        action_layout.addWidget(self.surface_btn)
+
         self.scan_btn = QPushButton(SCAN_NOW_TEXT)
         self.scan_btn.setObjectName("PrimaryButton")
         self.scan_btn.setEnabled(False)
@@ -283,6 +293,10 @@ class DetailPanel(QWidget):
         self.self_test_btn.setEnabled(not self._compat_busy)
         self.scan_btn.setVisible(not disk.is_virtual)
         self.self_test_btn.setVisible(not disk.is_virtual)
+        reason = unsupported_reason(disk)
+        self.surface_btn.setVisible(not disk.is_virtual)
+        self.surface_btn.setEnabled(not reason and not self._compat_busy)
+        self.surface_btn.setToolTip(reason)
         self.scan_btn.setText(scan_action_text(disk))
         self.last_scanned_lbl.setText(format_last_scanned(disk.last_scanned))
 
@@ -423,6 +437,7 @@ class DetailPanel(QWidget):
         """RAID volume: size and controller only. No scan, no self-test, no invented health."""
         self.scan_btn.setEnabled(False)
         self.self_test_btn.setEnabled(False)
+        self.surface_btn.setEnabled(False)
         self.last_scanned_lbl.setText("")
         controller = escape(disk.controller or "a RAID controller")
         self.info_lbl.setText(
@@ -472,6 +487,8 @@ class DetailPanel(QWidget):
         self.compat_btn.setEnabled(not busy)
         self.compat_btn.setText("⏳ Working…" if busy else "Read SMART in compatibility mode…")
         self.compat_progress_lbl.setText(message)
+        self.surface_btn.setEnabled(not busy and self.current_disk is not None
+                                    and not unsupported_reason(self.current_disk))
         for btn in (self.scan_btn, self.self_test_btn, self.eject_btn):
             btn.setEnabled(not busy and self.current_disk is not None and not self.current_disk.is_virtual)
 
@@ -586,6 +603,10 @@ class DetailPanel(QWidget):
     def _on_compat_clicked(self):
         if self.current_disk and self.current_disk.uas_candidate is not None:
             self.compat_mode_requested.emit(self.current_disk)
+
+    def _on_disk_job_clicked(self, kind: str):
+        if self.current_disk:
+            self.disk_job_requested.emit(self.current_disk, kind)
 
     def _on_self_test_clicked(self, test_type: str):
         if self.current_disk:

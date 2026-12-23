@@ -123,3 +123,14 @@ def _isolated_history(tmp_path, monkeypatch):
     from smartlinux.core import history_manager
     monkeypatch.setattr(history_manager, "HISTORY_DIR", str(tmp_path / "history"))
     monkeypatch.setattr(history_manager, "HISTORY_FILE", str(tmp_path / "history" / "history.jsonl"))
+
+
+@pytest.fixture(autouse=True)
+def _isolated_jobs(tmp_path, monkeypatch):
+    """Never list or start the user's real disk jobs in tests."""
+    from smartlinux.engine import control, jobs
+    monkeypatch.setattr(jobs, "DEFAULT_JOBS_DIR", str(tmp_path / "jobs"))
+
+    def no_launch(job):
+        raise AssertionError("a test tried to launch a real job")
+    monkeypatch.setattr(control, "launch", no_launch)

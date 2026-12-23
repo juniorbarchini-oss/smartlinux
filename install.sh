@@ -47,6 +47,11 @@ install -Dm755 "$OPT_DIR/packaging/common/usb-mode-helper" /usr/lib/smartlinux/u
 install -Dm644 "$OPT_DIR/packaging/common/org.smartlinux.usbmode.policy" \
     /usr/share/polkit-1/actions/org.smartlinux.usbmode.policy
 
+# 2d. Root helper for surface scans and rescues (started only through pkexec) + polkit action
+install -Dm755 "$OPT_DIR/packaging/common/disk-job-helper" /usr/lib/smartlinux/disk-job-helper
+install -Dm644 "$OPT_DIR/packaging/common/org.smartlinux.diskjob.policy" \
+    /usr/share/polkit-1/actions/org.smartlinux.diskjob.policy
+
 # 3. Deploy binary wrapper
 cat << 'EOF' > "$BIN_FILE"
 #!/usr/bin/env bash

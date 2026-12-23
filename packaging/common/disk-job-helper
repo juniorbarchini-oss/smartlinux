@@ -1,0 +1,81 @@
+#!/usr/bin/python3 -I
+"""SmartLinux disk job helper (runs as root through pkexec).
+
+    disk-job-helper JOB_FOLDER
+
+Starts the detached worker of one scan or rescue job. The folder must belong to the user who
+authorized it. The worker acts as that user and becomes root only to open the disk, read SMART and
+read the kernel log. It never writes to a disk.
+
+It loads only a root-owned copy of SmartLinux, never a source checkout.
+"""
+import os
+import stat
+import sys
+
+CODE_DIRS = ("/usr/lib/smartlinux", "/opt/smartlinux")
+
+
+def trusted(path):
+    """Owned by root and not writable by anyone else, from the file up to the root folder."""
+    path = os.path.realpath(path)
+    while True:
+        info = os.stat(path)
+        others = stat.S_IWOTH if info.st_gid == 0 else stat.S_IWGRP | stat.S_IWOTH
+        if info.st_uid != 0 or info.st_mode & others:
+            return False
+        if path == "/":
+            return True
+        path = os.path.dirname(path)
+
+
+def trusted_tree(folder):
+    """Root imports from the whole package, so every file in it counts, symlinks resolved."""
+    for parent, folders, files in os.walk(folder, onerror=_raise):
+        for name in folders + files:
+            if not trusted(os.path.join(parent, name)):
+                return False
+    return trusted(folder)
+
+
+def _raise(error):
+    raise error
+
+
+def code_dir(candidates=CODE_DIRS, check=trusted_tree):
+    for folder in candidates:
+        package = os.path.join(folder, "smartlinux")
+        if os.path.isfile(os.path.join(package, "engine", "worker.py")) and check(package):
+            return folder
+    return None
+
+
+def caller_uid(environ=os.environ):
+    value = environ.get("PKEXEC_UID", "")
+    return int(value) if value.isdigit() else None
+
+
+def main(argv):
+    if len(argv) != 1 or not os.path.isabs(argv[0]) or not os.path.isdir(argv[0]):
+        print("usage: disk-job-helper JOB_FOLDER", file=sys.stderr)
+        return 2
+    owner = caller_uid()
+    if owner is None:
+        print("this helper is started by SmartLinux through pkexec", file=sys.stderr)
+        return 2
+    folder = code_dir()
+    if folder is None:
+        print("no trusted copy of SmartLinux is installed", file=sys.stderr)
+        return 3
+    sys.dont_write_bytecode = True
+    sys.path.insert(0, folder)
+    from smartlinux.engine import worker
+    try:
+        return worker.main([argv[0]], owner=owner)
+    except (OSError, ValueError, KeyError) as exc:
+        print(exc, file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main(sys.argv[1:]))

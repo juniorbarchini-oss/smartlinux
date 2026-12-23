@@ -68,3 +68,31 @@ def summary(job: Job, status: str, message: str, found: Verdict, data: dict, war
     if warnings:
         out += ["", "## Warnings", "", *(f"- {text}" for text in warnings)]
     return "\n".join(out) + "\n"
+
+
+def damaged_files(found: dict) -> str:
+    """damaged-files.txt: what to look for in a backup, or to accept as lost."""
+    if not found["missing"]:
+        return "The whole disk was copied: no file is damaged.\n"
+    out = [f"Not copied: {human(found['missing'])}"]
+    for number, volume in enumerate(found["volumes"], 1):
+        out += ["", f"Volume {number}: {volume['type']}, {human(volume['size'])}, "
+                    f"not copied: {human(volume['missing'])}"]
+        if volume.get("skipped"):
+            out.append(f"  Not examined: {volume['skipped']}")
+        if "damaged" not in volume:
+            continue
+        damaged = volume["damaged"]
+        out.append(f"  Files examined: {volume['files']}; damaged: {sum(not d['folder'] for d in damaged)}")
+        out += [f"  {human(d['lost'])} lost of {human(d['size'])}  {d['path']}" if not d["folder"] else
+                f"  Damaged folder, some of its files may be missing here: {d['path']}" for d in damaged]
+        rest = volume["missing"] - sum(d["lost"] for d in damaged)
+        if rest > 0:
+            out.append(f"  {human(rest)} outside these files: free space, or structures of the file system")
+        if not volume.get("folders_checked", True):
+            out.append(f"  Damaged folders cannot be detected on {volume['type']}")
+        out += [f"  Unknown ({u['reason']}): {u['path']}" for u in volume["unknown"]]
+    covered = sum(volume["missing"] for volume in found["volumes"])
+    if covered < found["missing"]:
+        out += ["", f"{human(found['missing'] - covered)} outside every volume"]
+    return "\n".join(out) + "\n"
